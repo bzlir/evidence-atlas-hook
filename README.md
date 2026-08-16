@@ -1,6 +1,6 @@
 # @evidence-atlas/hook
 
-Build-time metadata extraction hook for [Evidence BI](https://evidence.dev) projects. Consumed by the [evidence-atlas](https://github.com/bzlir/evidence-atlas) gateway.
+Build-time metadata extraction hook for [Evidence BI](https://evidence.dev) projects. Consumed by the evidence-atlas API gateway.
 
 ## What it does
 
