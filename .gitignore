@@ -1,0 +1,11 @@
+node_modules/
+*.log
+.DS_Store
+.env
+.env.local
+build/
+dist/
+.tmp/
+coverage/
+.nyc_output/
+*.tgz
