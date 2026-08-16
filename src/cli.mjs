@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { collectMetadata, writeMetadata } from './metadata.mjs';
+import { normalizeMetadata, writeNormalizedMetadata } from './normalize.mjs';
 import {
     readPackageJson,
     writePackageJson,
@@ -19,13 +20,12 @@ Usage:
   ${BINARY_NAME} init          Modify package.json build script to run atlas-evidence after evidence build
   ${BINARY_NAME} build          Scan evidence project and generate build/api/atlas-metadata.json
   ${BINARY_NAME} build [path]   Scan a specific project path
+  ${BINARY_NAME} normalize      Parse atlas-metadata.json into entities + relations graph JSON
+  ${BINARY_NAME} normalize [path]  Parse a specific project path
 
 The hook runs after \`evidence build\` and produces:
-  build/api/atlas-metadata.json
-    - queries: { name: { compiled_sql, input_sql, inline, compiled, compile_error } }
-    - vizes: [ { component_type, bound_query, where_template, page, partial, ordinal } ]
-    - slicerOptions: { slicer_name: [ { value, label, default } ] }
-    - pages: [ { route, partial } ]
+  build/api/atlas-metadata.json      — raw extraction (queries, vizes, slicers, pages)
+  build/api/atlas-normalized.json    — normalized graph (entities + relations)
 `);
 }
 
@@ -92,6 +92,30 @@ async function build(targetPath) {
     }
 }
 
+async function normalize(targetPath) {
+    const projectRoot = targetPath || process.cwd();
+    console.log(`[atlas-evidence] normalizing ${projectRoot}`);
+
+    // First collect raw metadata
+    const raw = await collectMetadata(projectRoot);
+
+    // Then normalize into entities + relations
+    const normalized = await normalizeMetadata(raw, projectRoot);
+
+    const outPath = await writeNormalizedMetadata(projectRoot, normalized);
+
+    const { entities, relations } = normalized;
+    console.log(
+        `[atlas-evidence] wrote ${outPath}: ` +
+            `${entities.projects.length} projects, ` +
+            `${entities.pages.length} pages, ` +
+            `${entities.datasets.length} datasets, ` +
+            `${entities.queries.length} queries, ` +
+            `${entities.params.length} params, ` +
+            `${relations.length} relations`
+    );
+}
+
 async function main() {
     const [subcommand, ...args] = process.argv.slice(2);
 
@@ -101,6 +125,9 @@ async function main() {
             break;
         case 'build':
             await build(args[0]);
+            break;
+        case 'normalize':
+            await normalize(args[0]);
             break;
         case '--help':
         case '-h':

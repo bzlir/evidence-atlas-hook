@@ -8,7 +8,9 @@ import {
     buildVizes,
     parseToSvelteAst,
 } from './extract/components.mjs';
-import { collectSlicerOptions, mergeSlicerOptions } from './extract/params.mjs';
+import { collectSlicerOptions, mergeSlicerOptions, collectDynamicSlicers, mergeDynamicSlicers } from './extract/params.mjs';
+import { collectSourceQueries, collectParquetMapping } from './extract/sources.mjs';
+import { extractDerivedVariables } from './extract/derived.mjs';
 
 /**
  * Derive the SvelteKit route path from a relative .md file path.
@@ -29,6 +31,10 @@ export function routeFromRelPath(rel) {
  *   queries: Record<string, object>,
  *   vizes: Array<object>,
  *   slicerOptions: Record<string, Array<object>>,
+ *   dynamicSlicerOptions: Record<string, object>,
+ *   sourceQueries: Array<object>,
+ *   parquetMapping: Record<string, string>,
+ *   derivedVariables: Array<{ name: string, sources: string[], kind: 'derived' | 'identity' }>,
  *   pages: Array<{ route: string, partial: string }>,
  *   errors: Array<{ file: string, error: string }>,
  * }>}
@@ -37,13 +43,21 @@ export async function collectMetadata(projectRoot) {
     const queries = {};
     const vizes = [];
     const slicerOptions = {};
+    const dynamicSlicerOptions = {};
+    const derivedVariables = [];
     const pages = [];
     const errors = [];
 
     const pagesDir = path.join(projectRoot, 'pages');
 
+    // Source queries + parquet mapping come from the build output, not pages/.
+    // collectSourceQueries scans sources/ for .sql files; collectParquetMapping
+    // reads build/data/manifest.json (the evidence build artifact).
+    const sourceQueries = await collectSourceQueries(projectRoot);
+    const parquetMapping = await collectParquetMapping(projectRoot);
+
     if (!fs.existsSync(pagesDir)) {
-        return { queries, vizes, slicerOptions, pages, errors };
+        return { queries, vizes, slicerOptions, dynamicSlicerOptions, sourceQueries, parquetMapping, derivedVariables, pages, errors };
     }
 
     async function processMdFile(mdPath, relPath) {
@@ -71,6 +85,10 @@ export async function collectMetadata(projectRoot) {
 
         vizes.push(...buildVizes(components, route, relPath));
         mergeSlicerOptions(slicerOptions, collectSlicerOptions(components));
+        mergeDynamicSlicers(dynamicSlicerOptions, collectDynamicSlicers(components));
+        // Extract derived variable definitions from the svelte <script> block.
+        // ast.instance is the Script node; its .content is an ESTree Program.
+        derivedVariables.push(...extractDerivedVariables(ast.instance));
         pages.push({ route, partial: relPath });
     }
 
@@ -88,7 +106,7 @@ export async function collectMetadata(projectRoot) {
     }
 
     await walkDir(pagesDir);
-    return { queries, vizes, slicerOptions, pages, errors };
+    return { queries, vizes, slicerOptions, dynamicSlicerOptions, sourceQueries, parquetMapping, derivedVariables, pages, errors };
 }
 
 /**

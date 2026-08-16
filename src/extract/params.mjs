@@ -1,6 +1,8 @@
 import { createRequire } from 'module';
 import path from 'path';
 
+import { parseDataBinding } from './components.mjs';
+
 const require = createRequire(path.join(process.cwd(), 'package.json'));
 const { walk } = require('svelte/compiler');
 
@@ -57,6 +59,54 @@ export function collectSlicerOptions(components) {
     }
 
     return slicers;
+}
+
+/**
+ * Collect metadata about dynamic Dropdown components (those with data={query}).
+ * Dynamic slicers' options come from runtime query execution, not static
+ * declaration — so this returns binding metadata (which query to run, which
+ * column to read), not a list of options.
+ *
+ * @param {Array<{
+ *   name: string,
+ *   attrs: Record<string, any>,
+ *   children: any[],
+ * }>} components - output from extractComponents()
+ * @returns {Record<string, {
+ *   bound_query: string,
+ *   value_field: string | null,
+ *   default_value: string | null,
+ *   title: string | null,
+ * }>}
+ */
+export function collectDynamicSlicers(components) {
+    const dynamic = {};
+    for (const dd of components.filter((c) => c.name === 'Dropdown')) {
+        const name = dd.attrs.name;
+        if (!name) continue;
+        if (!dd.attrs.data) continue; // static — handled by collectSlicerOptions
+        const { boundQuery } = parseDataBinding(dd.attrs.data);
+        if (!boundQuery) continue;
+        dynamic[name] = {
+            bound_query: boundQuery,
+            value_field: dd.attrs.value || null,
+            default_value: dd.attrs.defaultValue || dd.attrs.default || null,
+            title: dd.attrs.title || null,
+        };
+    }
+    return dynamic;
+}
+
+/**
+ * Merge two dynamic slicer metadata dicts (last declaration wins per name).
+ * @param {Record<string, object>} target
+ * @param {Record<string, object>} source
+ * @returns {void} - mutates target in place
+ */
+export function mergeDynamicSlicers(target, source) {
+    for (const [name, meta] of Object.entries(source)) {
+        target[name] = meta;
+    }
 }
 
 /**

@@ -37,9 +37,23 @@ The Query name a Viz references through its `data` attribute. May be plain (`dat
 _Avoid_: data query, viz query
 
 **Slicer Option**:
-A static `{ value, label, default }` entry from a `ButtonGroup`/`ButtonGroupItem` or a static `Dropdown`/`DropdownOption`. Dynamic Dropdowns (those with `data={query}`) are explicitly excluded — their options come from runtime query execution, not declaration.
+A static `{ value, label, default }` entry from a `ButtonGroup`/`ButtonGroupItem` or a static `Dropdown`/`DropdownOption`. Static slicers have their options declared in the page itself, no query execution needed.
 _Avoid_: filter option, dropdown option, button group option
+
+**Dynamic Slicer**:
+A `Dropdown` whose options come from runtime query execution, declared via `data={query}`. Not captured in `slicerOptions`; instead captured in `dynamicSlicerOptions` with binding metadata (`bound_query`, `value_field`, `default_value`, `title`). The gateway resolves options at runtime by running the bound query and reading `value_field` from the result rows.
+_Avoid_: dynamic dropdown, runtime slicer
 
 **Page**:
 An evidence markdown file under `pages/`, mapped to a SvelteKit route. Each `.md` file becomes one Page entry with its route and partial path.
 _Avoid_: route, dashboard, markdown file
+
+### Data Layer
+
+**Source Query**:
+A SQL file under `sources/<datasource>/*.sql`, materialized to parquet by `evidence build`. Has a 1:1 relationship with its parquet output (table name = file stem). The gateway reads these parquets directly — no SQL execution needed at request time.
+_Avoid_: datasource query, source SQL, materialized query
+
+**Execution Target**:
+How the gateway accesses a query's data. `parquet` for Source Queries (read the file directly via `parquet_path`); `duckdb` for Page Queries (run `compiled_sql` in DuckDB, which reads attached Source Query parquets). The gateway sets up one DuckDB instance per project, attaches its source parquets under the schemas named in the SQL, and runs page query SQL unmodified.
+_Avoid_: data source, connection target, execution context
