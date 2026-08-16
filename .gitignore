@@ -5,6 +5,7 @@ node_modules/
 .env.local
 build/
 dist/
+output/
 .tmp/
 coverage/
 .nyc_output/
